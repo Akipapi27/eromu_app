@@ -6384,8 +6384,8 @@
         "verzio": 20260730
     },
     {
-        "kod": "TART_2EN_4",
-        "megnevezes": "Tartalék",
+        "kod": "2NR01D040",
+        "megnevezes": "2. kazán tűztér hőmérő 1.sz. hűtőventilátor",
         "helyszin": "",
         "elosztoNev": "2EN",
         "leagazasJel": "2EN_03_01",
@@ -6396,8 +6396,8 @@
         "verzio": 20260730
     },
     {
-        "kod": "TART_2EN_5",
-        "megnevezes": "Tartalék",
+        "kod": "2NR01D050",
+        "megnevezes": "2. kazán tűztér hőmérő 2.sz. hűtőventilátor",
         "helyszin": "",
         "elosztoNev": "2EN",
         "leagazasJel": "2EN_03_02",
