@@ -6,7 +6,7 @@ import 'package:universal_html/html.dart' as html;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-const String kAppVersion = 'v2.03';
+const String kAppVersion = 'v2.04';
 const String kVersionStorageKey = 'eromu_app_version';
 const String kThemeModeStorageKey = 'eromu_tema_mod';
 
@@ -15,6 +15,88 @@ void main() {
 }
 
 enum TemaMod { auto, light, dark }
+
+class _NapHoldIkon extends StatelessWidget {
+  final bool sotet;
+  final double meret;
+  final Color szin;
+
+  const _NapHoldIkon({
+    required this.sotet,
+    this.meret = 20,
+    this.szin = Colors.white,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: meret,
+      height: meret,
+      child: CustomPaint(
+        painter: sotet ? _HoldPainter(szin) : _NapPainter(szin),
+      ),
+    );
+  }
+}
+
+class _NapPainter extends CustomPainter {
+  final Color szin;
+  _NapPainter(this.szin);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.width * 0.24;
+    final paint = Paint()
+      ..color = szin
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = size.width * 0.10
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawCircle(c, r, Paint()..color = szin);
+    for (int i = 0; i < 8; i++) {
+      final angle = i * math.pi / 4;
+      final p1 = Offset(
+        c.dx + math.cos(angle) * (r + size.width * 0.10),
+        c.dy + math.sin(angle) * (r + size.width * 0.10),
+      );
+      final p2 = Offset(
+        c.dx + math.cos(angle) * (size.width * 0.45),
+        c.dy + math.sin(angle) * (size.width * 0.45),
+      );
+      canvas.drawLine(p1, p2, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _NapPainter oldDelegate) =>
+      oldDelegate.szin != szin;
+}
+
+class _HoldPainter extends CustomPainter {
+  final Color szin;
+  _HoldPainter(this.szin);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.saveLayer(rect, Paint());
+    final center = Offset(size.width * 0.52, size.height * 0.50);
+    canvas.drawCircle(center, size.width * 0.38, Paint()..color = szin);
+
+    final cutCenter = Offset(size.width * 0.74, size.height * 0.34);
+    canvas.drawCircle(
+      cutCenter,
+      size.width * 0.32,
+      Paint()..blendMode = BlendMode.clear,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _HoldPainter oldDelegate) =>
+      oldDelegate.szin != szin;
+}
 
 class EromuKeresoApp extends StatefulWidget {
   const EromuKeresoApp({super.key});
@@ -78,11 +160,6 @@ class _EromuKeresoAppState extends State<EromuKeresoApp> {
     if (ujSotet != _sotetAktiv && mounted) {
       setState(() => _sotetAktiv = ujSotet);
     }
-  }
-
-  void _valtsTematKezzel() {
-    final kovetkezo = _sotetAktiv ? TemaMod.light : TemaMod.dark;
-    _beallitTemaModot(kovetkezo);
   }
 
   void _beallitTemaModot(TemaMod mod, {BuildContext? context}) {
@@ -188,7 +265,6 @@ class _EromuKeresoAppState extends State<EromuKeresoApp> {
         sotetAktiv: _sotetAktiv,
         maiNapkelte: _formatOraPerc(maiNap.sunrise),
         maiNapnyugta: _formatOraPerc(maiNap.sunset),
-        onTemaValtas: _valtsTematKezzel,
         onTemaModKivalasztas: _beallitTemaModot,
       ),
     );
@@ -244,7 +320,6 @@ class KeresoPanel extends StatefulWidget {
   final bool sotetAktiv;
   final String maiNapkelte;
   final String maiNapnyugta;
-  final VoidCallback onTemaValtas;
   final void Function(TemaMod mod, {BuildContext? context})
   onTemaModKivalasztas;
 
@@ -254,7 +329,6 @@ class KeresoPanel extends StatefulWidget {
     required this.sotetAktiv,
     required this.maiNapkelte,
     required this.maiNapnyugta,
-    required this.onTemaValtas,
     required this.onTemaModKivalasztas,
   });
 
@@ -944,11 +1018,6 @@ class _KeresoPanelState extends State<KeresoPanel> {
         ? const Color(0xFF0F172A)
         : const Color(0xFF1E3A8A);
 
-    final temaIcon = isDark ? Icons.nightlight_round : Icons.wb_sunny;
-    final temaTooltip = widget.temaMod == TemaMod.auto
-        ? 'Gyors téma-váltás (jelenleg: Auto)'
-        : 'Gyors téma-váltás (jelenleg: Kézi)';
-
     return Scaffold(
       appBar: AppBar(
         backgroundColor: appBarColor,
@@ -996,14 +1065,8 @@ class _KeresoPanelState extends State<KeresoPanel> {
             icon: const Icon(Icons.refresh, color: Colors.white),
             onPressed: _szuperFrissites,
           ),
-          IconButton(
-            tooltip: temaTooltip,
-            icon: Icon(temaIcon, color: Colors.white),
-            onPressed: widget.onTemaValtas,
-          ),
           PopupMenuButton<TemaMod>(
             tooltip: 'Téma mód választása',
-            icon: const Icon(Icons.more_vert, color: Colors.white),
             color: isDark ? const Color(0xFF1E293B) : Colors.white,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -1012,6 +1075,23 @@ class _KeresoPanelState extends State<KeresoPanel> {
                     ? const Color(0xFF475569)
                     : const Color(0xFFCBD5E1),
               ),
+            ),
+            icon: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _NapHoldIkon(sotet: isDark, meret: 20, szin: Colors.white),
+                if (widget.temaMod == TemaMod.auto) ...[
+                  const SizedBox(width: 2),
+                  const Text(
+                    'A',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ],
             ),
             onSelected: (mod) =>
                 widget.onTemaModKivalasztas(mod, context: context),
@@ -1036,12 +1116,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                 value: TemaMod.auto,
                 child: Row(
                   children: [
-                    Icon(
-                      widget.temaMod == TemaMod.auto
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      size: 18,
-                    ),
+                    Text(widget.temaMod == TemaMod.auto ? '✓' : ' '),
                     const SizedBox(width: 10),
                     const Text('Automatikus (napkelte/napnyugta)'),
                   ],
@@ -1051,14 +1126,13 @@ class _KeresoPanelState extends State<KeresoPanel> {
                 value: TemaMod.light,
                 child: Row(
                   children: [
-                    Icon(
-                      widget.temaMod == TemaMod.light
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      size: 18,
-                    ),
+                    Text(widget.temaMod == TemaMod.light ? '✓' : ' '),
                     const SizedBox(width: 10),
-                    const Icon(Icons.wb_sunny, size: 18),
+                    _NapHoldIkon(
+                      sotet: false,
+                      meret: 16,
+                      szin: isDark ? Colors.amber[300]! : Colors.amber[800]!,
+                    ),
                     const SizedBox(width: 8),
                     const Text('Világos'),
                   ],
@@ -1068,14 +1142,13 @@ class _KeresoPanelState extends State<KeresoPanel> {
                 value: TemaMod.dark,
                 child: Row(
                   children: [
-                    Icon(
-                      widget.temaMod == TemaMod.dark
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                      size: 18,
-                    ),
+                    Text(widget.temaMod == TemaMod.dark ? '✓' : ' '),
                     const SizedBox(width: 10),
-                    const Icon(Icons.nightlight_round, size: 18),
+                    _NapHoldIkon(
+                      sotet: true,
+                      meret: 16,
+                      szin: isDark ? Colors.blue[200]! : Colors.blue[900]!,
+                    ),
                     const SizedBox(width: 8),
                     const Text('Sötét'),
                   ],
@@ -1083,6 +1156,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
               ),
             ],
           ),
+          const SizedBox(width: 6),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(26),
