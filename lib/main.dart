@@ -1,30 +1,156 @@
 import 'dart:convert';
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui_web' as ui;
 import 'package:universal_html/html.dart' as html;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+const String kAppVersion = 'v2.0';
+const String kVersionStorageKey = 'eromu_app_version';
+const String kThemeModeStorageKey = 'eromu_tema_mod';
+
 void main() {
   runApp(const EromuKeresoApp());
 }
 
-class EromuKeresoApp extends StatelessWidget {
+enum TemaMod { auto, light, dark }
+
+class EromuKeresoApp extends StatefulWidget {
   const EromuKeresoApp({super.key});
 
   @override
+  State<EromuKeresoApp> createState() => _EromuKeresoAppState();
+}
+
+class _EromuKeresoAppState extends State<EromuKeresoApp> {
+  static const double _lat = 46.19;
+  static const double _lon = 18.21;
+
+  TemaMod _temaMod = TemaMod.auto;
+  bool _sotetAktiv = false;
+  Timer? _temaTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _initTemaVezerles();
+  }
+
+  @override
+  void dispose() {
+    _temaTimer?.cancel();
+    super.dispose();
+  }
+
+  void _initTemaVezerles() {
+    final mentett = html.window.localStorage[kThemeModeStorageKey];
+    if (mentett == 'light') {
+      _temaMod = TemaMod.light;
+    } else if (mentett == 'dark') {
+      _temaMod = TemaMod.dark;
+    } else {
+      _temaMod = TemaMod.auto;
+    }
+
+    _frissitTemaAllapotot(notify: false);
+
+    _temaTimer?.cancel();
+    _temaTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (_temaMod == TemaMod.auto) {
+        _frissitTemaAllapotot();
+      }
+    });
+  }
+
+  void _frissitTemaAllapotot({bool notify = true}) {
+    final ujSotet = _temaMod == TemaMod.auto
+        ? _isNaplementeUtan(DateTime.now())
+        : (_temaMod == TemaMod.dark);
+
+    if (ujSotet != _sotetAktiv) {
+      _sotetAktiv = ujSotet;
+      if (notify && mounted) setState(() {});
+    }
+  }
+
+  void _valtsTematKezzel() {
+    final kovetkezo = _sotetAktiv ? TemaMod.light : TemaMod.dark;
+    _temaMod = kovetkezo;
+    html.window.localStorage[kThemeModeStorageKey] = kovetkezo.name;
+    _frissitTemaAllapotot();
+  }
+
+  void _visszaallitAutoTemat(BuildContext context) {
+    _temaMod = TemaMod.auto;
+    html.window.localStorage.remove(kThemeModeStorageKey);
+    _frissitTemaAllapotot();
+
+    ScaffoldMessenger.of(context).removeCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Automatikus téma (napkelte/napnyugta) aktív.'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  bool _isNaplementeUtan(DateTime now) {
+    final startOfYear = DateTime(now.year, 1, 1);
+    final dayOfYear = now.difference(startOfYear).inDays + 1;
+
+    final decl =
+        23.44 * math.cos(math.pi / 180 * (360 / 365) * (dayOfYear + 10));
+    final latRad = _lat * math.pi / 180;
+    final declRad = decl * math.pi / 180;
+
+    final cosH = (-math.tan(latRad) * math.tan(declRad)).clamp(-1.0, 1.0);
+    final halfDayHours = (math.acos(cosH) * 180 / math.pi) / 15.0;
+
+    final offsetHours = now.timeZoneOffset.inMinutes / 60.0;
+    final solarNoon = 12.0 - (_lon / 15.0 - offsetHours);
+    final sunrise = solarNoon - halfDayHours;
+    final sunset = solarNoon + halfDayHours;
+
+    final currentHour = now.hour + now.minute / 60.0;
+    return currentHour < sunrise || currentHour >= sunset;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final lightTheme = ThemeData(
+      brightness: Brightness.light,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: Colors.blue,
+        primary: Colors.blue[800]!,
+        brightness: Brightness.light,
+      ),
+      useMaterial3: true,
+    );
+
+    final darkTheme = ThemeData(
+      brightness: Brightness.dark,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: Colors.blue,
+        primary: Colors.blue[400]!,
+        brightness: Brightness.dark,
+      ),
+      scaffoldBackgroundColor: const Color(0xFF0B1120),
+      useMaterial3: true,
+    );
+
     return MaterialApp(
       title: 'Erőmű - Szakaszolás segédlet',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.blue,
-          primary: Colors.blue[800]!,
-        ),
-        useMaterial3: true,
+      theme: lightTheme,
+      darkTheme: darkTheme,
+      themeMode: _sotetAktiv ? ThemeMode.dark : ThemeMode.light,
+      home: KeresoPanel(
+        temaMod: _temaMod,
+        sotetAktiv: _sotetAktiv,
+        onTemaValtas: _valtsTematKezzel,
+        onTemaAutoVisszaallitas: _visszaallitAutoTemat,
       ),
-      home: const KeresoPanel(),
     );
   }
 }
@@ -74,13 +200,24 @@ class BerendezesAdat {
 enum NezetTipus { kereso, berendezesAdatlap, elosztoAdatlap }
 
 class KeresoPanel extends StatefulWidget {
-  const KeresoPanel({super.key});
+  final TemaMod temaMod;
+  final bool sotetAktiv;
+  final VoidCallback onTemaValtas;
+  final void Function(BuildContext context) onTemaAutoVisszaallitas;
+
+  const KeresoPanel({
+    super.key,
+    required this.temaMod,
+    required this.sotetAktiv,
+    required this.onTemaValtas,
+    required this.onTemaAutoVisszaallitas,
+  });
 
   @override
   State createState() => _KeresoPanelState();
 }
 
-class _KeresoPanelState extends State {
+class _KeresoPanelState extends State<KeresoPanel> {
   List _mindenAdat = [];
   List _szurtBerendezesLista = [];
   List _szurtElosztoLista = [];
@@ -111,9 +248,30 @@ class _KeresoPanelState extends State {
   @override
   void initState() {
     super.initState();
+    _ellenorizVerzioValtast();
     _adatbazisBetoltese();
     _berendezesKeresoCtrl.addListener(_berendezesSzuresVegrehajtasa);
     _elosztoKeresoCtrl.addListener(_elosztoSzuresVegrehajtasa);
+  }
+
+  void _ellenorizVerzioValtast() {
+    try {
+      final elozoVerzio = html.window.localStorage[kVersionStorageKey];
+      if (elozoVerzio != kAppVersion) {
+        html.window.localStorage[kVersionStorageKey] = kAppVersion;
+        if (elozoVerzio != null && mounted) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Frissítve: $elozoVerzio → $kAppVersion'),
+                duration: const Duration(seconds: 3),
+              ),
+            );
+          });
+        }
+      }
+    } catch (_) {}
   }
 
   Future<void> _szuperFrissites() async {
@@ -132,9 +290,10 @@ class _KeresoPanelState extends State {
     } catch (_) {}
 
     try {
+      html.window.localStorage[kVersionStorageKey] = kAppVersion;
       final currentUrl = html.window.location.href.split('?').first;
       html.window.location.href =
-          '$currentUrl?cb=${DateTime.now().millisecondsSinceEpoch}';
+          '$currentUrl?v=$kAppVersion&cb=${DateTime.now().millisecondsSinceEpoch}';
     } catch (_) {
       _adatbazisBetoltese();
     }
@@ -144,8 +303,6 @@ class _KeresoPanelState extends State {
     if (kod.trim().isEmpty) return '';
     final tisztaKeresett = kod.trim().toUpperCase();
 
-    // Megkeressük a rekordokat, ahol az elosztoNev megegyezik,
-    // és ugyanebben a rekordban van elosztoHelye.
     for (var item in _mindenAdat) {
       if (item.elosztoNev.trim().toUpperCase() == tisztaKeresett) {
         if (item.elosztoHelye.trim().isNotEmpty) {
@@ -158,7 +315,7 @@ class _KeresoPanelState extends State {
   }
 
   String _getCacheBuster() {
-    return DateTime.now().millisecondsSinceEpoch.toString();
+    return '${kAppVersion}_${DateTime.now().millisecondsSinceEpoch}';
   }
 
   DateTime? _parseHttpDate(String dateStr) {
@@ -736,23 +893,95 @@ class _KeresoPanelState extends State {
       );
     }
 
+    final appBarColor = widget.sotetAktiv
+        ? const Color(0xFF0F172A)
+        : Colors.blue[800]!;
+
+    final temaTooltip = widget.temaMod == TemaMod.auto
+        ? 'Auto téma (${widget.sotetAktiv ? "sötét" : "világos"}) – hosszan nyomva: auto'
+        : 'Kézi téma – hosszan nyomva: auto';
+
+    final temaIcon = widget.temaMod == TemaMod.auto
+        ? (widget.sotetAktiv ? Icons.bedtime : Icons.wb_sunny)
+        : (widget.sotetAktiv ? Icons.dark_mode : Icons.light_mode);
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Erőmű - Szakaszolás segédlet',
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 18,
-          ),
+        backgroundColor: appBarColor,
+        foregroundColor: Colors.white,
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            const Flexible(
+              child: Text(
+                'Erőmű - Szakaszolás segédlet',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Text(
+                kAppVersion,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
         ),
-        backgroundColor: Colors.blue[800],
         actions: [
           IconButton(
+            tooltip: 'Adatbázis és app frissítése',
             icon: const Icon(Icons.refresh, color: Colors.white),
             onPressed: _szuperFrissites,
           ),
+          GestureDetector(
+            onLongPress: () => widget.onTemaAutoVisszaallitas(context),
+            child: IconButton(
+              tooltip: temaTooltip,
+              icon: Icon(temaIcon, color: Colors.white),
+              onPressed: widget.onTemaValtas,
+            ),
+          ),
+          const SizedBox(width: 4),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(26),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 7),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    'Összesen ${_mindenAdat.length} db berendezés.',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  'Utolsó frissítés: $_utolsoFrissites',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -774,67 +1003,30 @@ class _KeresoPanelState extends State {
   }
 
   Widget _buildKeresoView() {
+    final isDark = widget.sotetAktiv;
+    final elosztoCardBg = isDark ? const Color(0xFF1E293B) : Colors.amber[50]!;
+    final elosztoCardBorder = isDark ? Colors.amber[700]! : Colors.amber[200]!;
+    final elosztoTitleColor = isDark ? Colors.amber[300]! : Colors.black87;
+    final elosztoIconColor = isDark ? Colors.amber[300]! : Colors.amber[900]!;
+
+    final berendezesCardBg = isDark ? const Color(0xFF111827) : Colors.white;
+    final berendezesCardBorder = isDark ? Colors.grey[700]! : Colors.grey[300]!;
+    final berendezesTitleColor = isDark ? Colors.white : Colors.black87;
+    final berendezesIconColor = isDark ? Colors.blue[300]! : Colors.blue[900]!;
+
+    final fieldFill = isDark ? const Color(0xFF0F172A) : Colors.white;
+
     return SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 5),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: Colors.blue[50],
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: Colors.blue[100]!),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.storage, size: 16, color: Colors.blue[900]),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Az adatbázisban jelenleg összesen ${_mindenAdat.length} db berendezés található.',
-                        style: TextStyle(
-                          color: Colors.blue[900],
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.update, size: 16, color: Colors.blue[700]),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Legutóbbi adatbázis-frissítés: $_utolsoFrissites',
-                        style: TextStyle(
-                          color: Colors.blue[800],
-                          fontSize: 12,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
           Card(
             elevation: 2,
-            color: Colors.amber[50],
+            color: elosztoCardBg,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
-              side: BorderSide(color: Colors.amber[200]!),
+              side: BorderSide(color: elosztoCardBorder),
             ),
             child: Padding(
               padding: const EdgeInsets.all(16.0),
@@ -843,14 +1035,14 @@ class _KeresoPanelState extends State {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.bolt, color: Colors.amber[900]),
+                      Icon(Icons.bolt, color: elosztoIconColor),
                       const SizedBox(width: 8),
-                      const Text(
+                      Text(
                         'Keresés elosztó alapján:',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: Colors.black87,
+                          color: elosztoTitleColor,
                         ),
                       ),
                     ],
@@ -861,7 +1053,7 @@ class _KeresoPanelState extends State {
                     decoration: InputDecoration(
                       hintText: 'Gépeld be az elosztó nevét (pl. 3BA)...',
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: fieldFill,
                       border: const OutlineInputBorder(),
                       prefixIcon: const Icon(Icons.search),
                       suffixIcon: _elosztoKeresoCtrl.text.isNotEmpty
@@ -877,9 +1069,9 @@ class _KeresoPanelState extends State {
                       margin: const EdgeInsets.only(top: 8),
                       constraints: const BoxConstraints(maxHeight: 200),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: fieldFill,
                         borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: Colors.amber[300]!),
+                        border: Border.all(color: elosztoCardBorder),
                       ),
                       child: ListView.separated(
                         shrinkWrap: true,
@@ -896,7 +1088,7 @@ class _KeresoPanelState extends State {
                               )
                               .length;
                           return ListTile(
-                            leading: Icon(Icons.bolt, color: Colors.amber[900]),
+                            leading: Icon(Icons.bolt, color: elosztoIconColor),
                             title: Text(
                               elosztoNev,
                               style: const TextStyle(
@@ -920,9 +1112,10 @@ class _KeresoPanelState extends State {
           const SizedBox(height: 20),
           Card(
             elevation: 2,
+            color: berendezesCardBg,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(10),
-              side: BorderSide(color: Colors.grey[300]!),
+              side: BorderSide(color: berendezesCardBorder),
             ),
             child: Padding(
               padding: const EdgeInsets.all(16.0),
@@ -933,15 +1126,15 @@ class _KeresoPanelState extends State {
                     children: [
                       Icon(
                         Icons.precision_manufacturing,
-                        color: Colors.blue[900],
+                        color: berendezesIconColor,
                       ),
                       const SizedBox(width: 8),
-                      const Text(
+                      Text(
                         'Keresés berendezés / AK kód alapján:',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
-                          color: Colors.black87,
+                          color: berendezesTitleColor,
                         ),
                       ),
                     ],
@@ -952,6 +1145,8 @@ class _KeresoPanelState extends State {
                     decoration: InputDecoration(
                       hintText:
                           'Gépeld be az AK kódot vagy a berendezés nevét...',
+                      filled: true,
+                      fillColor: fieldFill,
                       border: const OutlineInputBorder(),
                       prefixIcon: const Icon(Icons.search),
                       suffixIcon: _berendezesKeresoCtrl.text.isNotEmpty
@@ -967,9 +1162,9 @@ class _KeresoPanelState extends State {
                       margin: const EdgeInsets.only(top: 8),
                       constraints: const BoxConstraints(maxHeight: 300),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: fieldFill,
                         borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: Colors.grey[300]!),
+                        border: Border.all(color: berendezesCardBorder),
                       ),
                       child: ListView.separated(
                         shrinkWrap: true,
@@ -985,14 +1180,18 @@ class _KeresoPanelState extends State {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.blue[50],
+                                color: isDark
+                                    ? Colors.blue[900]!.withValues(alpha: 0.45)
+                                    : Colors.blue[50],
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
                                 item.kod,
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  color: Colors.blue[900],
+                                  color: isDark
+                                      ? Colors.blue[200]
+                                      : Colors.blue[900],
                                 ),
                               ),
                             ),
