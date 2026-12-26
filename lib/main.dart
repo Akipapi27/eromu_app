@@ -6,7 +6,7 @@ import 'package:universal_html/html.dart' as html;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-const String kAppVersion = 'v2.0';
+const String kAppVersion = 'v2.03';
 const String kVersionStorageKey = 'eromu_app_version';
 const String kThemeModeStorageKey = 'eromu_tema_mod';
 
@@ -125,7 +125,7 @@ class _EromuKeresoAppState extends State<EromuKeresoApp> {
     final halfDayHours = (math.acos(cosH) * 180 / math.pi) / 15.0;
 
     final offsetHours = local.timeZoneOffset.inMinutes / 60.0;
-    final solarNoon = 12.0 - (_lon / 15.0 - offsetHours);
+    final solarNoon = 12.0 + (offsetHours - _lon / 15.0);
 
     return (
       sunrise: solarNoon - halfDayHours,
@@ -263,8 +263,6 @@ class KeresoPanel extends StatefulWidget {
 }
 
 class _KeresoPanelState extends State<KeresoPanel> {
-  final GlobalKey _temaGombKey = GlobalKey();
-
   List _mindenAdat = [];
   List _szurtBerendezesLista = [];
   List _szurtElosztoLista = [];
@@ -343,105 +341,6 @@ class _KeresoPanelState extends State<KeresoPanel> {
           '$currentUrl?v=$kAppVersion&cb=${DateTime.now().millisecondsSinceEpoch}';
     } catch (_) {
       _adatbazisBetoltese();
-    }
-  }
-
-  Future<void> _megnyitTemaValasztoBuborekot() async {
-    final renderBox =
-        _temaGombKey.currentContext?.findRenderObject() as RenderBox?;
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox?;
-    if (renderBox == null || overlay == null) return;
-
-    final offset = renderBox.localToGlobal(Offset.zero, ancestor: overlay);
-    final position = RelativeRect.fromLTRB(
-      offset.dx,
-      offset.dy + renderBox.size.height + 4,
-      overlay.size.width - (offset.dx + renderBox.size.width),
-      overlay.size.height - (offset.dy + renderBox.size.height),
-    );
-
-    final isDark = widget.sotetAktiv;
-
-    final valasztott = await showMenu<TemaMod>(
-      context: context,
-      position: position,
-      color: isDark ? const Color(0xFF1E293B) : Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: isDark ? const Color(0xFF475569) : const Color(0xFFCBD5E1),
-        ),
-      ),
-      items: [
-        PopupMenuItem<TemaMod>(
-          enabled: false,
-          height: 34,
-          child: Text(
-            'Mai napkelte: ${widget.maiNapkelte}  ·  Napnyugta: ${widget.maiNapnyugta}',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF475569),
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ),
-        const PopupMenuDivider(height: 1),
-        PopupMenuItem<TemaMod>(
-          value: TemaMod.auto,
-          child: Row(
-            children: [
-              Icon(
-                widget.temaMod == TemaMod.auto
-                    ? Icons.check_circle
-                    : Icons.radio_button_unchecked,
-                size: 18,
-              ),
-              const SizedBox(width: 10),
-              const Expanded(child: Text('Automatikus (napkelte/napnyugta)')),
-            ],
-          ),
-        ),
-        PopupMenuItem<TemaMod>(
-          value: TemaMod.light,
-          child: Row(
-            children: [
-              Icon(
-                widget.temaMod == TemaMod.light
-                    ? Icons.check_circle
-                    : Icons.radio_button_unchecked,
-                size: 18,
-              ),
-              const SizedBox(width: 10),
-              const Icon(Icons.light_mode, size: 18),
-              const SizedBox(width: 8),
-              const Text('Világos'),
-            ],
-          ),
-        ),
-        PopupMenuItem<TemaMod>(
-          value: TemaMod.dark,
-          child: Row(
-            children: [
-              Icon(
-                widget.temaMod == TemaMod.dark
-                    ? Icons.check_circle
-                    : Icons.radio_button_unchecked,
-                size: 18,
-              ),
-              const SizedBox(width: 10),
-              const Icon(Icons.dark_mode, size: 18),
-              const SizedBox(width: 8),
-              const Text('Sötét'),
-            ],
-          ),
-        ),
-      ],
-    );
-
-    if (valasztott != null && mounted) {
-      widget.onTemaModKivalasztas(valasztott, context: context);
     }
   }
 
@@ -1040,15 +939,15 @@ class _KeresoPanelState extends State<KeresoPanel> {
       );
     }
 
-    final appBarColor = widget.sotetAktiv
+    final isDark = widget.sotetAktiv;
+    final appBarColor = isDark
         ? const Color(0xFF0F172A)
         : const Color(0xFF1E3A8A);
 
+    final temaIcon = isDark ? Icons.nightlight_round : Icons.wb_sunny;
     final temaTooltip = widget.temaMod == TemaMod.auto
-        ? 'Auto téma (${widget.sotetAktiv ? "sötét" : "világos"}) – hosszan nyomva: módválasztó'
-        : 'Kézi téma – hosszan nyomva: módválasztó';
-
-    final temaIcon = widget.sotetAktiv ? Icons.dark_mode : Icons.light_mode;
+        ? 'Gyors téma-váltás (jelenleg: Auto)'
+        : 'Gyors téma-váltás (jelenleg: Kézi)';
 
     return Scaffold(
       appBar: AppBar(
@@ -1097,32 +996,93 @@ class _KeresoPanelState extends State<KeresoPanel> {
             icon: const Icon(Icons.refresh, color: Colors.white),
             onPressed: _szuperFrissites,
           ),
-          GestureDetector(
-            key: _temaGombKey,
-            onLongPress: _megnyitTemaValasztoBuborekot,
-            child: IconButton(
-              tooltip: temaTooltip,
-              icon: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(temaIcon, color: Colors.white, size: 22),
-                  if (widget.temaMod == TemaMod.auto) ...[
-                    const SizedBox(width: 1),
-                    const Text(
-                      'A',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              onPressed: widget.onTemaValtas,
-            ),
+          IconButton(
+            tooltip: temaTooltip,
+            icon: Icon(temaIcon, color: Colors.white),
+            onPressed: widget.onTemaValtas,
           ),
-          const SizedBox(width: 4),
+          PopupMenuButton<TemaMod>(
+            tooltip: 'Téma mód választása',
+            icon: const Icon(Icons.more_vert, color: Colors.white),
+            color: isDark ? const Color(0xFF1E293B) : Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(
+                color: isDark
+                    ? const Color(0xFF475569)
+                    : const Color(0xFFCBD5E1),
+              ),
+            ),
+            onSelected: (mod) =>
+                widget.onTemaModKivalasztas(mod, context: context),
+            itemBuilder: (context) => [
+              PopupMenuItem<TemaMod>(
+                enabled: false,
+                height: 36,
+                child: Text(
+                  'Mai napkelte: ${widget.maiNapkelte}  ·  Napnyugta: ${widget.maiNapnyugta}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: isDark
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF475569),
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              const PopupMenuDivider(height: 1),
+              PopupMenuItem<TemaMod>(
+                value: TemaMod.auto,
+                child: Row(
+                  children: [
+                    Icon(
+                      widget.temaMod == TemaMod.auto
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    const Text('Automatikus (napkelte/napnyugta)'),
+                  ],
+                ),
+              ),
+              PopupMenuItem<TemaMod>(
+                value: TemaMod.light,
+                child: Row(
+                  children: [
+                    Icon(
+                      widget.temaMod == TemaMod.light
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    const Icon(Icons.wb_sunny, size: 18),
+                    const SizedBox(width: 8),
+                    const Text('Világos'),
+                  ],
+                ),
+              ),
+              PopupMenuItem<TemaMod>(
+                value: TemaMod.dark,
+                child: Row(
+                  children: [
+                    Icon(
+                      widget.temaMod == TemaMod.dark
+                          ? Icons.check_circle
+                          : Icons.radio_button_unchecked,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    const Icon(Icons.nightlight_round, size: 18),
+                    const SizedBox(width: 8),
+                    const Text('Sötét'),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(26),
