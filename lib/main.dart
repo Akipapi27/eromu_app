@@ -44,12 +44,16 @@ class _EromuKeresoAppState extends State<EromuKeresoApp> {
   }
 
   void _initTemaVezerles() {
-    final mentett = html.window.localStorage[kThemeModeStorageKey];
-    if (mentett == 'light') {
-      _temaMod = TemaMod.light;
-    } else if (mentett == 'dark') {
-      _temaMod = TemaMod.dark;
-    } else {
+    try {
+      final mentett = html.window.localStorage[kThemeModeStorageKey];
+      if (mentett == 'light') {
+        _temaMod = TemaMod.light;
+      } else if (mentett == 'dark') {
+        _temaMod = TemaMod.dark;
+      } else {
+        _temaMod = TemaMod.auto;
+      }
+    } catch (_) {
       _temaMod = TemaMod.auto;
     }
 
@@ -71,7 +75,7 @@ class _EromuKeresoAppState extends State<EromuKeresoApp> {
 
   void _frissitTemaAllapotot() {
     final ujSotet = _kiszamitSotetAllapotot(DateTime.now());
-    if (ujSotet != _sotetAktiv) {
+    if (ujSotet != _sotetAktiv && mounted) {
       setState(() => _sotetAktiv = ujSotet);
     }
   }
@@ -83,11 +87,14 @@ class _EromuKeresoAppState extends State<EromuKeresoApp> {
 
   void _beallitTemaModot(TemaMod mod, {BuildContext? context}) {
     _temaMod = mod;
-    if (mod == TemaMod.auto) {
-      html.window.localStorage.remove(kThemeModeStorageKey);
-    } else {
-      html.window.localStorage[kThemeModeStorageKey] = mod.name;
-    }
+    try {
+      if (mod == TemaMod.auto) {
+        html.window.localStorage.remove(kThemeModeStorageKey);
+      } else {
+        html.window.localStorage[kThemeModeStorageKey] = mod.name;
+      }
+    } catch (_) {}
+
     _sotetAktiv = _kiszamitSotetAllapotot(DateTime.now());
     setState(() {});
 
@@ -407,7 +414,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                 size: 18,
               ),
               const SizedBox(width: 10),
-              const Icon(Icons.wb_sunny, size: 18),
+              const Icon(Icons.light_mode, size: 18),
               const SizedBox(width: 8),
               const Text('Világos'),
             ],
@@ -424,7 +431,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                 size: 18,
               ),
               const SizedBox(width: 10),
-              const Icon(Icons.nightlight_round, size: 18),
+              const Icon(Icons.dark_mode, size: 18),
               const SizedBox(width: 8),
               const Text('Sötét'),
             ],
@@ -1041,14 +1048,14 @@ class _KeresoPanelState extends State<KeresoPanel> {
         ? 'Auto téma (${widget.sotetAktiv ? "sötét" : "világos"}) – hosszan nyomva: módválasztó'
         : 'Kézi téma – hosszan nyomva: módválasztó';
 
-    final temaIcon = widget.sotetAktiv
-        ? Icons.nightlight_round
-        : Icons.wb_sunny;
+    final temaIcon = widget.sotetAktiv ? Icons.dark_mode : Icons.light_mode;
 
     return Scaffold(
       appBar: AppBar(
         backgroundColor: appBarColor,
         foregroundColor: Colors.white,
+        iconTheme: const IconThemeData(color: Colors.white),
+        actionsIconTheme: const IconThemeData(color: Colors.white),
         elevation: 1,
         titleSpacing: 16,
         title: Row(
@@ -1090,39 +1097,32 @@ class _KeresoPanelState extends State<KeresoPanel> {
             icon: const Icon(Icons.refresh, color: Colors.white),
             onPressed: _szuperFrissites,
           ),
-          InkWell(
+          GestureDetector(
             key: _temaGombKey,
-            borderRadius: BorderRadius.circular(24),
-            onTap: widget.onTemaValtas,
             onLongPress: _megnyitTemaValasztoBuborekot,
-            child: Tooltip(
-              message: temaTooltip,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 12,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(temaIcon, color: Colors.white, size: 22),
-                    if (widget.temaMod == TemaMod.auto) ...[
-                      const SizedBox(width: 2),
-                      const Text(
-                        'A',
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                        ),
+            child: IconButton(
+              tooltip: temaTooltip,
+              icon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(temaIcon, color: Colors.white, size: 22),
+                  if (widget.temaMod == TemaMod.auto) ...[
+                    const SizedBox(width: 1),
+                    const Text(
+                      'A',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
                       ),
-                    ],
+                    ),
                   ],
-                ),
+                ],
               ),
+              onPressed: widget.onTemaValtas,
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
         ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(26),
