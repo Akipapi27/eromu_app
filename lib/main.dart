@@ -6,7 +6,7 @@ import 'package:universal_html/html.dart' as html;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-const String kAppVersion = 'v2.04';
+const String kAppVersion = 'v2.05';
 const String kVersionStorageKey = 'eromu_app_version';
 const String kThemeModeStorageKey = 'eromu_tema_mod';
 
@@ -1461,10 +1461,25 @@ class _KeresoPanelState extends State<KeresoPanel> {
   }
 
   Widget _buildBerendezesAdatlapView() {
+    final isDark = widget.sotetAktiv;
     final item = _kivalasztottBerendezes!;
     final kodNev = item.kod.trim().toUpperCase();
     final elosztoNev = item.elosztoNev.trim().toUpperCase();
     final leagazasNev = item.leagazasJel.trim().toUpperCase();
+
+    final cardBg = isDark ? const Color(0xFF111827) : Colors.white;
+    final cardBorder = isDark
+        ? const Color(0xFF334155)
+        : const Color(0xFFCBD5E1);
+    final bodyText = isDark ? const Color(0xFFE2E8F0) : Colors.black87;
+    final mutedText = isDark ? const Color(0xFF94A3B8) : Colors.grey[800]!;
+    final codeColor = isDark ? const Color(0xFF93C5FD) : Colors.blue[900]!;
+    final navNeutralBg = isDark ? const Color(0xFF1E293B) : Colors.grey[200]!;
+    final navAmberBg = isDark ? const Color(0xFF3B2B12) : Colors.amber[100]!;
+    final navAmberFg = isDark ? const Color(0xFFFCD34D) : Colors.amber[900]!;
+    final noteBg = isDark ? const Color(0xFF2A1215) : Colors.red[50]!;
+    final noteBorder = isDark ? const Color(0xFF7F1D1D) : Colors.red[100]!;
+    final noteText = isDark ? const Color(0xFFFCA5A5) : Colors.red[900]!;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1486,8 +1501,8 @@ class _KeresoPanelState extends State<KeresoPanel> {
                         maxLines: 1,
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.grey[200],
-                        foregroundColor: Colors.black87,
+                        backgroundColor: navNeutralBg,
+                        foregroundColor: bodyText,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
                           vertical: 12,
@@ -1510,8 +1525,8 @@ class _KeresoPanelState extends State<KeresoPanel> {
                         maxLines: 1,
                       ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.amber[100],
-                        foregroundColor: Colors.amber[900],
+                        backgroundColor: navAmberBg,
+                        foregroundColor: navAmberFg,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
                           vertical: 12,
@@ -1529,8 +1544,8 @@ class _KeresoPanelState extends State<KeresoPanel> {
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.grey[200],
-                  foregroundColor: Colors.black87,
+                  backgroundColor: navNeutralBg,
+                  foregroundColor: bodyText,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 12,
@@ -1539,9 +1554,11 @@ class _KeresoPanelState extends State<KeresoPanel> {
               ),
         const SizedBox(height: 15),
         Card(
-          elevation: 4,
+          elevation: 0,
+          color: cardBg,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: cardBorder),
           ),
           child: Padding(
             padding: const EdgeInsets.all(20.0),
@@ -1554,7 +1571,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                     style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
-                      color: Colors.blue[900],
+                      color: codeColor,
                     ),
                   ),
                 ),
@@ -1573,18 +1590,9 @@ class _KeresoPanelState extends State<KeresoPanel> {
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
-                                    color: Colors.blue[300]!,
+                                    color: codeColor,
                                     width: 2,
                                   ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.1,
-                                      ),
-                                      blurRadius: 4,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
                                 ),
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(8),
@@ -1600,27 +1608,20 @@ class _KeresoPanelState extends State<KeresoPanel> {
                                   width: 150,
                                   height: 150,
                                   decoration: BoxDecoration(
-                                    color: Colors.grey[100],
+                                    color: isDark
+                                        ? const Color(0xFF1E293B)
+                                        : Colors.grey[100],
                                     borderRadius: BorderRadius.circular(10),
                                     border: Border.all(
-                                      color: Colors.grey[300]!,
+                                      color: cardBorder,
                                       width: 2,
                                     ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(
-                                          alpha: 0.05,
-                                        ),
-                                        blurRadius: 4,
-                                        offset: const Offset(0, 2),
-                                      ),
-                                    ],
                                   ),
                                   child: Center(
                                     child: Icon(
                                       Icons.camera_alt,
                                       size: 40,
-                                      color: Colors.grey[600],
+                                      color: mutedText,
                                     ),
                                   ),
                                 ),
@@ -1631,9 +1632,10 @@ class _KeresoPanelState extends State<KeresoPanel> {
                   alignment: Alignment.centerLeft,
                   child: Text(
                     item.megnevezes,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
+                      color: bodyText,
                     ),
                   ),
                 ),
@@ -1653,33 +1655,33 @@ class _KeresoPanelState extends State<KeresoPanel> {
                             )
                           : Text(
                               item.helyszin,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                color: Colors.black87,
-                              ),
+                              style: TextStyle(fontSize: 15, color: bodyText),
                             ),
                     ),
                   ],
                 ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12.0),
-                  child: Divider(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12.0),
+                  child: Divider(color: cardBorder),
                 ),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    InkWell(
-                      onTap: () => _elosztoKivalasztasa(item.elosztoNev),
-                      child: Text(
-                        'Tápláló elosztó: ${item.elosztoNev} 🔗',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                          color: Colors.blue[900],
-                          decoration: TextDecoration.underline,
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => _elosztoKivalasztasa(item.elosztoNev),
+                        child: Text(
+                          'Tápláló elosztó: ${item.elosztoNev} 🔗',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                            color: codeColor,
+                            decoration: TextDecoration.underline,
+                          ),
                         ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Tooltip(
                       message: _elosztoKepToltodik
                           ? 'Képkeresés...'
@@ -1706,25 +1708,21 @@ class _KeresoPanelState extends State<KeresoPanel> {
                             : Icon(
                                 Icons.bolt,
                                 size: 18,
-                                color: _vanElosztoKep
-                                    ? Colors.amber[900]
-                                    : Colors.grey[600],
+                                color: _vanElosztoKep ? navAmberFg : mutedText,
                               ),
                         label: Text(
                           'Elosztó fotó',
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.bold,
-                            color: _vanElosztoKep
-                                ? Colors.amber[900]
-                                : Colors.grey[600],
+                            color: _vanElosztoKep ? navAmberFg : mutedText,
                           ),
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: _vanElosztoKep
-                              ? Colors.amber[50]
-                              : Colors.grey[200],
-                          elevation: _vanElosztoKep ? 2 : 0,
+                              ? navAmberBg
+                              : navNeutralBg,
+                          elevation: 0,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 14,
                             vertical: 10,
@@ -1750,10 +1748,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                             )
                           : Text(
                               _keresHelyszin(item.elosztoNev),
-                              style: TextStyle(
-                                color: Colors.grey[800],
-                                fontSize: 14,
-                              ),
+                              style: TextStyle(color: mutedText, fontSize: 14),
                             ),
                     ),
                   ],
@@ -1763,14 +1758,17 @@ class _KeresoPanelState extends State<KeresoPanel> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Leágazás: ${item.leagazasJel}',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Colors.grey[700],
-                          fontSize: 14,
+                      Expanded(
+                        child: Text(
+                          'Leágazás: ${item.leagazasJel}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: mutedText,
+                            fontSize: 14,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Tooltip(
                         message: _leagazasKepToltodik
                             ? 'Képkeresés...'
@@ -1798,24 +1796,24 @@ class _KeresoPanelState extends State<KeresoPanel> {
                                   Icons.camera_alt_outlined,
                                   size: 18,
                                   color: _vanLeagazasKep
-                                      ? Colors.blue[900]
-                                      : Colors.grey[600],
+                                      ? codeColor
+                                      : mutedText,
                                 ),
                           label: Text(
                             'Leágazás fotó',
                             style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.bold,
-                              color: _vanLeagazasKep
-                                  ? Colors.blue[900]
-                                  : Colors.grey[600],
+                              color: _vanLeagazasKep ? codeColor : mutedText,
                             ),
                           ),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: _vanLeagazasKep
-                                ? Colors.blue[50]
-                                : Colors.grey[200],
-                            elevation: _vanLeagazasKep ? 2 : 0,
+                                ? (isDark
+                                      ? const Color(0xFF172554)
+                                      : Colors.blue[50]!)
+                                : navNeutralBg,
+                            elevation: 0,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
                               vertical: 10,
@@ -1832,14 +1830,14 @@ class _KeresoPanelState extends State<KeresoPanel> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.red[50],
+                      color: noteBg,
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.red[100]!),
+                      border: Border.all(color: noteBorder),
                     ),
                     child: Text(
                       'Szívás / Feljegyzés: ${item.feljegyzes}',
                       style: TextStyle(
-                        color: Colors.red[900],
+                        color: noteText,
                         fontStyle: FontStyle.italic,
                         fontSize: 14,
                       ),
@@ -1855,6 +1853,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
   }
 
   Widget _buildElosztoAdatlapView() {
+    final isDark = widget.sotetAktiv;
     final elosztoNev = _kivalasztottElosztoNev!;
     final tisztaEloszto = elosztoNev.trim().toUpperCase();
 
@@ -1873,6 +1872,19 @@ class _KeresoPanelState extends State<KeresoPanel> {
         .where((e) => e.elosztoNev.trim().toUpperCase() == tisztaEloszto)
         .toList();
 
+    final headerBg = isDark ? const Color(0xFF292011) : Colors.amber[50]!;
+    final headerBorder = isDark ? const Color(0xFFB45309) : Colors.amber[300]!;
+    final accentText = isDark ? const Color(0xFFFCD34D) : Colors.amber[900]!;
+    final bodyText = isDark ? const Color(0xFFE2E8F0) : Colors.black87;
+    final mutedText = isDark ? const Color(0xFF94A3B8) : Colors.grey[800]!;
+    final listBg = isDark ? const Color(0xFF111827) : Colors.white;
+    final listBorder = isDark ? const Color(0xFF334155) : Colors.grey[300]!;
+    final badgeBg = isDark ? const Color(0xFF3B2B12) : Colors.amber[100]!;
+    final codeBg = isDark ? const Color(0xFF172554) : Colors.blue[50]!;
+    final codeBorder = isDark ? const Color(0xFF3B82F6) : Colors.blue[200]!;
+    final codeText = isDark ? const Color(0xFF93C5FD) : Colors.blue[900]!;
+    final backBtnBg = isDark ? const Color(0xFF1E293B) : Colors.grey[200]!;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1884,18 +1896,18 @@ class _KeresoPanelState extends State<KeresoPanel> {
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.grey[200],
-            foregroundColor: Colors.black87,
+            backgroundColor: backBtnBg,
+            foregroundColor: bodyText,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           ),
         ),
         const SizedBox(height: 15),
         Card(
-          elevation: 4,
-          color: Colors.amber[50],
+          elevation: 0,
+          color: headerBg,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: Colors.amber[300]!),
+            side: BorderSide(color: headerBorder),
           ),
           child: Padding(
             padding: const EdgeInsets.all(20.0),
@@ -1909,7 +1921,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(Icons.bolt, size: 28, color: Colors.amber[900]),
+                          Icon(Icons.bolt, size: 28, color: accentText),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -1917,7 +1929,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                               style: TextStyle(
                                 fontSize: 22,
                                 fontWeight: FontWeight.bold,
-                                color: Colors.amber[900],
+                                color: accentText,
                               ),
                             ),
                           ),
@@ -1939,9 +1951,10 @@ class _KeresoPanelState extends State<KeresoPanel> {
                                   )
                                 : Text(
                                     elosztoHelye,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold,
+                                      color: bodyText,
                                     ),
                                   ),
                           ),
@@ -1953,7 +1966,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
-                          color: Colors.grey[800],
+                          color: mutedText,
                         ),
                       ),
                     ],
@@ -1976,14 +1989,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                       height: 130,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.amber[300]!, width: 2),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.1),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
+                        border: Border.all(color: headerBorder, width: 2),
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(8),
@@ -2000,28 +2006,26 @@ class _KeresoPanelState extends State<KeresoPanel> {
           ),
         ),
         const SizedBox(height: 15),
-        const Text(
+        Text(
           'Elosztóban található leágazások:',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: bodyText,
+          ),
         ),
         const SizedBox(height: 10),
         Expanded(
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: listBg,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.grey[300]!),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 6,
-                  offset: const Offset(0, 3),
-                ),
-              ],
+              border: Border.all(color: listBorder),
             ),
             child: ListView.separated(
               itemCount: leagazasok.length,
-              separatorBuilder: (context, index) => const Divider(height: 1),
+              separatorBuilder: (context, index) =>
+                  Divider(height: 1, color: listBorder),
               itemBuilder: (context, index) {
                 final elem = leagazasok[index];
                 return InkWell(
@@ -2044,7 +2048,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.amber[100],
+                                color: badgeBg,
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
@@ -2054,7 +2058,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                                 style: TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 13,
-                                  color: Colors.amber[900],
+                                  color: accentText,
                                 ),
                               ),
                             ),
@@ -2064,9 +2068,9 @@ class _KeresoPanelState extends State<KeresoPanel> {
                                 vertical: 6,
                               ),
                               decoration: BoxDecoration(
-                                color: Colors.blue[50],
+                                color: codeBg,
                                 borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: Colors.blue[200]!),
+                                border: Border.all(color: codeBorder),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -2075,14 +2079,14 @@ class _KeresoPanelState extends State<KeresoPanel> {
                                     elem.kod,
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
-                                      color: Colors.blue[900],
+                                      color: codeText,
                                     ),
                                   ),
                                   const SizedBox(width: 5),
                                   Icon(
                                     Icons.arrow_forward_ios,
                                     size: 12,
-                                    color: Colors.blue[900],
+                                    color: codeText,
                                   ),
                                 ],
                               ),
@@ -2092,9 +2096,10 @@ class _KeresoPanelState extends State<KeresoPanel> {
                         const SizedBox(height: 8),
                         Text(
                           elem.megnevezes,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
+                            color: bodyText,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -2115,7 +2120,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                                       elem.helyszin,
                                       style: TextStyle(
                                         fontSize: 13,
-                                        color: Colors.grey[800],
+                                        color: mutedText,
                                       ),
                                     ),
                             ),
