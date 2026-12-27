@@ -6,7 +6,7 @@ import 'package:universal_html/html.dart' as html;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-const String kAppVersion = 'v3.01';
+const String kAppVersion = 'v3.1';
 const String kVersionStorageKey = 'eromu_app_version';
 const String kThemeModeStorageKey = 'eromu_tema_mod';
 
@@ -98,6 +98,67 @@ class _HoldPainter extends CustomPainter {
       oldDelegate.szin != szin;
 }
 
+class _MappaFulPainter extends CustomPainter {
+  final Color fillColor;
+  final Color borderColor;
+  final bool aktiv;
+
+  _MappaFulPainter({
+    required this.fillColor,
+    required this.borderColor,
+    required this.aktiv,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final r = 13.0;
+    final flare = 10.0;
+
+    final path = Path()
+      ..moveTo(0, h)
+      ..lineTo(flare * 0.45, r + 4)
+      ..quadraticBezierTo(flare * 0.85, 0, flare + r, 0)
+      ..lineTo(w - flare - r, 0)
+      ..quadraticBezierTo(w - flare * 0.85, 0, w - flare * 0.45, r + 4)
+      ..lineTo(w, h);
+
+    if (aktiv) {
+      path.lineTo(w, h + 3);
+      path.lineTo(0, h + 3);
+      path.close();
+
+      canvas.drawShadow(path, borderColor.withValues(alpha: 0.35), 6, true);
+    }
+
+    canvas.drawPath(path, Paint()..color = fillColor);
+
+    final strokePath = Path()
+      ..moveTo(0, h)
+      ..lineTo(flare * 0.45, r + 4)
+      ..quadraticBezierTo(flare * 0.85, 0, flare + r, 0)
+      ..lineTo(w - flare - r, 0)
+      ..quadraticBezierTo(w - flare * 0.85, 0, w - flare * 0.45, r + 4)
+      ..lineTo(w, h);
+
+    canvas.drawPath(
+      strokePath,
+      Paint()
+        ..color = borderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = aktiv ? 2.2 : 1.3
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MappaFulPainter oldDelegate) =>
+      oldDelegate.fillColor != fillColor ||
+      oldDelegate.borderColor != borderColor ||
+      oldDelegate.aktiv != aktiv;
+}
+
 class EromuKeresoApp extends StatefulWidget {
   const EromuKeresoApp({super.key});
 
@@ -106,7 +167,6 @@ class EromuKeresoApp extends StatefulWidget {
 }
 
 class _EromuKeresoAppState extends State<EromuKeresoApp> {
-  // Pécs / Komló térsége
   static const double _lat = 46.07;
   static const double _lon = 18.23;
 
@@ -189,7 +249,6 @@ class _EromuKeresoAppState extends State<EromuKeresoApp> {
     }
   }
 
-  // NOAA-alapú napkelte/napnyugta (helyi órában, percre pontos közelítés)
   ({double sunrise, double sunset}) _szamolNapkelteNapnyugta(DateTime now) {
     final local = now.toLocal();
     final startOfYear = DateTime(local.year, 1, 1);
@@ -251,24 +310,26 @@ class _EromuKeresoAppState extends State<EromuKeresoApp> {
     final lightTheme = ThemeData(
       brightness: Brightness.light,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF1E3A8A),
-        primary: const Color(0xFF1E3A8A),
+        seedColor: const Color(0xFF2563EB),
+        primary: const Color(0xFF2563EB),
+        secondary: const Color(0xFFF59E0B),
         brightness: Brightness.light,
       ),
-      scaffoldBackgroundColor: const Color(0xFFF1F5F9),
+      scaffoldBackgroundColor: const Color(0xFFEFF6FF),
       cardColor: Colors.white,
-      dividerColor: const Color(0xFFCBD5E1),
+      dividerColor: const Color(0xFFBFDBFE),
       useMaterial3: true,
     );
 
     final darkTheme = ThemeData(
       brightness: Brightness.dark,
       colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF3B82F6),
-        primary: const Color(0xFF60A5FA),
+        seedColor: const Color(0xFF38BDF8),
+        primary: const Color(0xFF38BDF8),
+        secondary: const Color(0xFFFBBF24),
         brightness: Brightness.dark,
       ),
-      scaffoldBackgroundColor: const Color(0xFF090D16),
+      scaffoldBackgroundColor: const Color(0xFF070C18),
       cardColor: const Color(0xFF111827),
       dividerColor: const Color(0xFF334155),
       useMaterial3: true,
@@ -361,9 +422,9 @@ class KeresoPanel extends StatefulWidget {
 }
 
 class _KeresoPanelState extends State<KeresoPanel> {
-  List _mindenAdat = [];
-  List _szurtBerendezesLista = [];
-  List _szurtElosztoLista = [];
+  List<BerendezesAdat> _mindenAdat = [];
+  List<BerendezesAdat> _szurtBerendezesLista = [];
+  List<String> _szurtElosztoLista = [];
 
   BerendezesAdat? _kivalasztottBerendezes;
   String? _kivalasztottElosztoNev;
@@ -388,6 +449,14 @@ class _KeresoPanelState extends State<KeresoPanel> {
   bool _berendezesKepToltodik = false;
   bool _elosztoKepToltodik = false;
   bool _leagazasKepToltodik = false;
+
+  int get _szamoltBerendezesDb {
+    return _mindenAdat.where((item) {
+      final k = item.kod.trim();
+      if (k.isEmpty || k.toUpperCase() == 'NULL') return false;
+      return k.length > 5;
+    }).length;
+  }
 
   @override
   void initState() {
@@ -551,7 +620,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
 
       final jsonLista = jsonDecode(utf8.decode(response.bodyBytes));
       final list = (jsonLista as List)
-          .map((item) => BerendezesAdat.fromJson(item))
+          .map((item) => BerendezesAdat.fromJson(item as Map))
           .toList();
 
       setState(() {
@@ -598,7 +667,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
       return;
     }
 
-    var egyediElosztok = [];
+    final egyediElosztok = <String>[];
     for (var e in _mindenAdat) {
       if (e.kod.trim().isNotEmpty && !egyediElosztok.contains(e.kod.trim())) {
         egyediElosztok.add(e.kod.trim());
@@ -764,11 +833,11 @@ class _KeresoPanelState extends State<KeresoPanel> {
     }
   }
 
-  Future<dynamic> _keresElerhetoKepet(
+  Future<String?> _keresElerhetoKepet(
     String alapMappaUrl,
     String fajlNev,
   ) async {
-    List verziok = [
+    final verziok = [
       '$alapMappaUrl$fajlNev.jpg',
       '$alapMappaUrl$fajlNev.JPG',
       '$alapMappaUrl${fajlNev.toLowerCase()}.jpg',
@@ -785,13 +854,13 @@ class _KeresoPanelState extends State<KeresoPanel> {
     return null;
   }
 
-  Future<List<dynamic>> _elerhetoKepekKeresese(String alapNev) async {
+  Future<List<String>> _elerhetoKepekKeresese(String alapNev) async {
     if (alapNev.isEmpty) return [];
 
-    String tisztaAlapNev = alapNev.trim().toUpperCase();
+    final tisztaAlapNev = alapNev.trim().toUpperCase();
     if (tisztaAlapNev.isEmpty) return [];
 
-    var talalatok = [];
+    final talalatok = <String>[];
     final buster = _getCacheBuster();
     final alapMappaUrl = Uri.base.resolve('assets/').toString();
 
@@ -800,7 +869,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
       tisztaAlapNev,
     );
     if (elsoTalalatUrl != null) {
-      talalatok.add(elsoTalalatUrl + '?v=' + buster);
+      talalatok.add('$elsoTalalatUrl?v=$buster');
     }
 
     for (int i = 1; i <= 9; i++) {
@@ -809,7 +878,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
         '$tisztaAlapNev-$i',
       );
       if (sorszamosUrl != null) {
-        final teljesUrl = sorszamosUrl + '?v=' + buster;
+        final teljesUrl = '$sorszamosUrl?v=$buster';
         if (!talalatok.contains(teljesUrl)) {
           talalatok.add(teljesUrl);
         }
@@ -838,7 +907,11 @@ class _KeresoPanelState extends State<KeresoPanel> {
     _galeriaMegnyitasa(letoltottUrlLista, cim, alapNev);
   }
 
-  void _galeriaMegnyitasa(List kepurlEk, String cim, String egyediAzonosito) {
+  void _galeriaMegnyitasa(
+    List<String> kepurlEk,
+    String cim,
+    String egyediAzonosito,
+  ) {
     int aktualisIndex = 0;
     final TransformationController transformCtrl = TransformationController();
 
@@ -897,7 +970,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF1E3A8A),
+                                color: const Color(0xFF2563EB),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text(
@@ -1022,7 +1095,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
       const SnackBar(
         content: Text('Nincs még kép feltöltve'),
         duration: Duration(seconds: 2),
-        backgroundColor: Colors.orange,
+        backgroundColor: Color(0xFFF97316),
       ),
     );
   }
@@ -1061,44 +1134,47 @@ class _KeresoPanelState extends State<KeresoPanel> {
 
     final isDark = widget.sotetAktiv;
     final appBarColor = isDark
-        ? const Color(0xFF0F172A)
-        : const Color(0xFF1E3A8A);
+        ? const Color(0xFF0B152B)
+        : const Color(0xFF1D4ED8);
 
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 74,
         backgroundColor: appBarColor,
         foregroundColor: Colors.white,
         iconTheme: const IconThemeData(color: Colors.white),
         actionsIconTheme: const IconThemeData(color: Colors.white),
-        elevation: 1,
+        elevation: 2,
         titleSpacing: 16,
-        title: Row(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Flexible(
-              child: Text(
-                'Erőmű - Szakaszolás segédlet',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 18,
-                ),
-                overflow: TextOverflow.ellipsis,
+            const Text(
+              'Erőmű - Szakaszolás segédlet',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 18,
+                letterSpacing: 0.2,
               ),
+              overflow: TextOverflow.ellipsis,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(height: 3),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.30)),
               ),
               child: const Text(
                 kAppVersion,
                 style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
+                  color: Color(0xFFBAE6FD),
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.4,
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
@@ -1205,19 +1281,20 @@ class _KeresoPanelState extends State<KeresoPanel> {
           const SizedBox(width: 6),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(26),
+          preferredSize: const Size.fromHeight(28),
           child: Container(
             width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 7),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Flexible(
                   child: Text(
-                    '${_mindenAdat.length} db berendezés',
+                    '$_szamoltBerendezesDb db berendezés',
                     style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
+                      color: Colors.white,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),
                     overflow: TextOverflow.ellipsis,
@@ -1227,7 +1304,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                 Text(
                   'Utolsó frissítés: $_utolsoFrissites',
                   style: const TextStyle(
-                    color: Colors.white70,
+                    color: Color(0xFFDBEAFE),
                     fontSize: 12,
                     fontFeatures: [FontFeature.tabularFigures()],
                   ),
@@ -1252,12 +1329,11 @@ class _KeresoPanelState extends State<KeresoPanel> {
       case NezetTipus.elosztoAdatlap:
         return _buildElosztoAdatlapView();
       case NezetTipus.kereso:
-      default:
         return _buildKeresoView();
     }
   }
 
-  Widget _buildFulGomb({
+  Widget _buildMappaFul({
     required String cim,
     required IconData ikon,
     required bool aktiv,
@@ -1269,39 +1345,43 @@ class _KeresoPanelState extends State<KeresoPanel> {
     required Color inaktivBorder,
     required VoidCallback onTap,
   }) {
+    final fill = aktiv ? aktivBg : inaktivBg;
+    final border = aktiv ? aktivBorder : inaktivBorder;
+    final fg = aktiv ? aktivFg : inaktivFg;
+
     return Expanded(
-      child: Material(
-        color: aktiv ? aktivBg : inaktivBg,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: BorderSide(
-            color: aktiv ? aktivBorder : inaktivBorder,
-            width: aktiv ? 1.6 : 1.0,
-          ),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(ikon, size: 18, color: aktiv ? aktivFg : inaktivFg),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    cim,
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: aktiv ? FontWeight.bold : FontWeight.w600,
-                      color: aktiv ? aktivFg : inaktivFg,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: aktiv ? 52 : 45,
+          child: CustomPaint(
+            painter: _MappaFulPainter(
+              fillColor: fill,
+              borderColor: border,
+              aktiv: aktiv,
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(12, aktiv ? 8 : 6, 12, 0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(ikon, size: 18, color: fg),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      cim,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: aktiv ? FontWeight.w800 : FontWeight.w600,
+                        color: fg,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1314,293 +1394,325 @@ class _KeresoPanelState extends State<KeresoPanel> {
     final isBerendezes = _aktivFul == KeresoFul.berendezes;
 
     final elosztoCardBg = isDark
-        ? const Color(0xFF1C1917)
+        ? const Color(0xFF281D0A)
         : const Color(0xFFFEF3C7);
     final elosztoCardBorder = isDark
-        ? const Color(0xFFB45309)
+        ? const Color(0xFFF59E0B)
         : const Color(0xFFD97706);
     final elosztoTitleColor = isDark
-        ? const Color(0xFFFCD34D)
-        : const Color(0xFF451A03);
+        ? const Color(0xFFFDE68A)
+        : const Color(0xFF78350F);
     final elosztoIconColor = isDark
         ? const Color(0xFFFBBF24)
-        : const Color(0xFFB45309);
+        : const Color(0xFFEA580C);
 
-    final berendezesCardBg = isDark ? const Color(0xFF111827) : Colors.white;
+    final berendezesCardBg = isDark
+        ? const Color(0xFF0E1D38)
+        : const Color(0xFFEFF6FF);
     final berendezesCardBorder = isDark
-        ? const Color(0xFF334155)
-        : const Color(0xFF94A3B8);
+        ? const Color(0xFF38BDF8)
+        : const Color(0xFF2563EB);
     final berendezesTitleColor = isDark
-        ? Colors.white
-        : const Color(0xFF0F172A);
-    final berendezesIconColor = isDark
-        ? const Color(0xFF60A5FA)
+        ? const Color(0xFFE0F2FE)
         : const Color(0xFF1E3A8A);
+    final berendezesIconColor = isDark
+        ? const Color(0xFF38BDF8)
+        : const Color(0xFF2563EB);
 
-    final fieldFill = isDark ? const Color(0xFF0F172A) : Colors.white;
+    final fieldFill = isDark ? const Color(0xFF091122) : Colors.white;
     final fieldBorder = isDark
         ? const Color(0xFF475569)
-        : const Color(0xFF64748B);
+        : const Color(0xFF93C5FD);
 
     final inaktivBg = isDark
-        ? const Color(0xFF0F172A)
-        : const Color(0xFFE2E8F0);
+        ? const Color(0xFF111827)
+        : const Color(0xFFDBEAFE);
     final inaktivFg = isDark
         ? const Color(0xFF94A3B8)
-        : const Color(0xFF475569);
+        : const Color(0xFF334155);
     final inaktivBorder = isDark
         ? const Color(0xFF334155)
-        : const Color(0xFFCBD5E1);
+        : const Color(0xFF93C5FD);
+
+    final aktivLapBg = isBerendezes ? berendezesCardBg : elosztoCardBg;
+    final aktivLapBorder = isBerendezes
+        ? berendezesCardBorder
+        : elosztoCardBorder;
 
     return SingleChildScrollView(
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              _buildFulGomb(
-                cim: 'AK kód / berendezés neve',
+              _buildMappaFul(
+                cim: 'AK kód / berendezés',
                 ikon: Icons.precision_manufacturing,
                 aktiv: isBerendezes,
-                aktivBg: isDark
-                    ? const Color(0xFF172554)
-                    : const Color(0xFFDBEAFE),
+                aktivBg: berendezesCardBg,
                 aktivFg: berendezesTitleColor,
-                aktivBorder: berendezesIconColor,
+                aktivBorder: berendezesCardBorder,
                 inaktivBg: inaktivBg,
                 inaktivFg: inaktivFg,
                 inaktivBorder: inaktivBorder,
                 onTap: () => _valtsKeresoFulat(KeresoFul.berendezes),
               ),
-              const SizedBox(width: 8),
-              _buildFulGomb(
+              const SizedBox(width: 6),
+              _buildMappaFul(
                 cim: 'Elosztó neve',
                 ikon: Icons.bolt,
                 aktiv: !isBerendezes,
-                aktivBg: isDark
-                    ? const Color(0xFF292011)
-                    : const Color(0xFFFEF3C7),
+                aktivBg: elosztoCardBg,
                 aktivFg: elosztoTitleColor,
                 aktivBorder: elosztoCardBorder,
-                inaktivBg: inaktivBg,
+                inaktivBg: isDark
+                    ? const Color(0xFF1A160D)
+                    : const Color(0xFFFEF9C3),
                 inaktivFg: inaktivFg,
-                inaktivBorder: inaktivBorder,
+                inaktivBorder: isDark
+                    ? const Color(0xFF57441B)
+                    : const Color(0xFFFCD34D),
                 onTap: () => _valtsKeresoFulat(KeresoFul.eloszto),
               ),
             ],
           ),
-          const SizedBox(height: 14),
-          if (isBerendezes)
-            Card(
-              elevation: 0,
-              color: berendezesCardBg,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: berendezesCardBorder, width: 1.2),
+          Transform.translate(
+            offset: const Offset(0, -1.5),
+            child: Container(
+              decoration: BoxDecoration(
+                color: aktivLapBg,
+                borderRadius: BorderRadius.only(
+                  topLeft: Radius.circular(isBerendezes ? 2 : 16),
+                  topRight: Radius.circular(isBerendezes ? 16 : 2),
+                  bottomLeft: const Radius.circular(16),
+                  bottomRight: const Radius.circular(16),
+                ),
+                border: Border.all(color: aktivLapBorder, width: 2.2),
+                boxShadow: [
+                  BoxShadow(
+                    color: aktivLapBorder.withValues(alpha: 0.14),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+              padding: const EdgeInsets.all(18),
+              child: isBerendezes
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          Icons.precision_manufacturing,
-                          color: berendezesIconColor,
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.precision_manufacturing,
+                              color: berendezesIconColor,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Keresés berendezés / AK kód alapján:',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: berendezesTitleColor,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Keresés berendezés / AK kód alapján:',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: berendezesTitleColor,
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _berendezesKeresoCtrl,
+                          decoration: InputDecoration(
+                            hintText: 'AK kód vagy a berendezés neve...',
+                            filled: true,
+                            fillColor: fieldFill,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: fieldBorder),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: fieldBorder),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: berendezesIconColor,
+                                width: 2,
+                              ),
+                            ),
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: _berendezesKeresoCtrl.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear),
+                                    onPressed: () =>
+                                        _berendezesKeresoCtrl.clear(),
+                                  )
+                                : null,
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _berendezesKeresoCtrl,
-                      decoration: InputDecoration(
-                        hintText: 'AK kód vagy a berendezés neve...',
-                        filled: true,
-                        fillColor: fieldFill,
-                        border: OutlineInputBorder(
-                          borderSide: BorderSide(color: fieldBorder),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderSide: BorderSide(color: fieldBorder),
-                        ),
-                        prefixIcon: const Icon(Icons.search),
-                        suffixIcon: _berendezesKeresoCtrl.text.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear),
-                                onPressed: () => _berendezesKeresoCtrl.clear(),
-                              )
-                            : null,
-                      ),
-                    ),
-                    if (_szurtBerendezesLista.isNotEmpty)
-                      Container(
-                        margin: const EdgeInsets.only(top: 8),
-                        constraints: const BoxConstraints(maxHeight: 340),
-                        decoration: BoxDecoration(
-                          color: fieldFill,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: berendezesCardBorder),
-                        ),
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: _szurtBerendezesLista.length,
-                          separatorBuilder: (context, index) =>
-                              const Divider(height: 1),
-                          itemBuilder: (context, index) {
-                            final item = _szurtBerendezesLista[index];
-                            return ListTile(
-                              leading: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? const Color(
-                                          0xFF1E3A8A,
-                                        ).withValues(alpha: 0.45)
-                                      : const Color(0xFFDBEAFE),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  item.kod,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: isDark
-                                        ? const Color(0xFF93C5FD)
-                                        : const Color(0xFF1E3A8A),
+                        if (_szurtBerendezesLista.isNotEmpty)
+                          Container(
+                            margin: const EdgeInsets.only(top: 10),
+                            constraints: const BoxConstraints(maxHeight: 340),
+                            decoration: BoxDecoration(
+                              color: fieldFill,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: berendezesCardBorder),
+                            ),
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              itemCount: _szurtBerendezesLista.length,
+                              separatorBuilder: (context, index) =>
+                                  const Divider(height: 1),
+                              itemBuilder: (context, index) {
+                                final item = _szurtBerendezesLista[index];
+                                return ListTile(
+                                  leading: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? const Color(
+                                              0xFF0284C7,
+                                            ).withValues(alpha: 0.25)
+                                          : const Color(0xFFDBEAFE),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      item.kod,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        color: isDark
+                                            ? const Color(0xFF7DD3FC)
+                                            : const Color(0xFF1D4ED8),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                              title: Text(
-                                item.megnevezes,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              subtitle: Text('Elosztó: ' + item.elosztoNev),
-                              trailing: const Icon(
-                                Icons.arrow_forward_ios,
-                                size: 14,
-                              ),
-                              onTap: () => _berendezesKivalasztasa(item),
-                            );
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            )
-          else
-            Card(
-              elevation: 0,
-              color: elosztoCardBg,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-                side: BorderSide(color: elosztoCardBorder, width: 1.2),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                                  title: Text(
+                                    item.megnevezes,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  subtitle: Text('Elosztó: ${item.elosztoNev}'),
+                                  trailing: const Icon(
+                                    Icons.arrow_forward_ios,
+                                    size: 14,
+                                  ),
+                                  onTap: () => _berendezesKivalasztasa(item),
+                                );
+                              },
+                            ),
+                          ),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.bolt, color: elosztoIconColor),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Keresés elosztó alapján:',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: elosztoTitleColor,
+                        Row(
+                          children: [
+                            Icon(Icons.bolt, color: elosztoIconColor),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Keresés elosztó alapján:',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: elosztoTitleColor,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _elosztoKeresoCtrl,
+                          decoration: InputDecoration(
+                            hintText: 'Az elosztó neve (pl. 3BA)...',
+                            filled: true,
+                            fillColor: fieldFill,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: fieldBorder),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: fieldBorder),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: elosztoIconColor,
+                                width: 2,
+                              ),
+                            ),
+                            prefixIcon: const Icon(Icons.search),
+                            suffixIcon: _elosztoKeresoCtrl.text.isNotEmpty
+                                ? IconButton(
+                                    icon: const Icon(Icons.clear),
+                                    onPressed: () => _elosztoKeresoCtrl.clear(),
+                                  )
+                                : null,
                           ),
                         ),
+                        if (_szurtElosztoLista.isNotEmpty)
+                          Container(
+                            margin: const EdgeInsets.only(top: 10),
+                            constraints: const BoxConstraints(maxHeight: 280),
+                            decoration: BoxDecoration(
+                              color: fieldFill,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: elosztoCardBorder),
+                            ),
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              itemCount: _szurtElosztoLista.length,
+                              separatorBuilder: (context, index) =>
+                                  const Divider(height: 1),
+                              itemBuilder: (context, index) {
+                                final elosztoNev = _szurtElosztoLista[index];
+                                final db = _mindenAdat
+                                    .where(
+                                      (e) =>
+                                          e.elosztoNev.trim().toLowerCase() ==
+                                          elosztoNev.toLowerCase(),
+                                    )
+                                    .length;
+                                return ListTile(
+                                  leading: Icon(
+                                    Icons.bolt,
+                                    color: elosztoIconColor,
+                                  ),
+                                  title: Text(
+                                    elosztoNev,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  subtitle: Text(
+                                    '$db db leágazás található benne',
+                                  ),
+                                  trailing: const Icon(
+                                    Icons.arrow_forward_ios,
+                                    size: 14,
+                                  ),
+                                  onTap: () => _elosztoKivalasztasa(elosztoNev),
+                                );
+                              },
+                            ),
+                          ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _elosztoKeresoCtrl,
-                      decoration: InputDecoration(
-                        hintText: 'Az elosztó neve (pl. 3BA)...',
-                        filled: true,
-                        fillColor: fieldFill,
-                        border: OutlineInputBorder(
-                          borderSide: BorderSide(color: fieldBorder),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderSide: BorderSide(color: fieldBorder),
-                        ),
-                        prefixIcon: const Icon(Icons.search),
-                        suffixIcon: _elosztoKeresoCtrl.text.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear),
-                                onPressed: () => _elosztoKeresoCtrl.clear(),
-                              )
-                            : null,
-                      ),
-                    ),
-                    if (_szurtElosztoLista.isNotEmpty)
-                      Container(
-                        margin: const EdgeInsets.only(top: 8),
-                        constraints: const BoxConstraints(maxHeight: 280),
-                        decoration: BoxDecoration(
-                          color: fieldFill,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: elosztoCardBorder),
-                        ),
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: _szurtElosztoLista.length,
-                          separatorBuilder: (context, index) =>
-                              const Divider(height: 1),
-                          itemBuilder: (context, index) {
-                            final elosztoNev = _szurtElosztoLista[index];
-                            final db = _mindenAdat
-                                .where(
-                                  (e) =>
-                                      e.elosztoNev.trim().toLowerCase() ==
-                                      elosztoNev.toLowerCase(),
-                                )
-                                .length;
-                            return ListTile(
-                              leading: Icon(
-                                Icons.bolt,
-                                color: elosztoIconColor,
-                              ),
-                              title: Text(
-                                elosztoNev,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              subtitle: Text('$db db leágazás található benne'),
-                              trailing: const Icon(
-                                Icons.arrow_forward_ios,
-                                size: 14,
-                              ),
-                              onTap: () => _elosztoKivalasztasa(elosztoNev),
-                            );
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
             ),
+          ),
         ],
       ),
     );
@@ -1615,17 +1727,25 @@ class _KeresoPanelState extends State<KeresoPanel> {
 
     final cardBg = isDark ? const Color(0xFF111827) : Colors.white;
     final cardBorder = isDark
-        ? const Color(0xFF334155)
-        : const Color(0xFFCBD5E1);
+        ? const Color(0xFF38BDF8)
+        : const Color(0xFF93C5FD);
     final bodyText = isDark ? const Color(0xFFE2E8F0) : Colors.black87;
     final mutedText = isDark ? const Color(0xFF94A3B8) : Colors.grey[800]!;
-    final codeColor = isDark ? const Color(0xFF93C5FD) : Colors.blue[900]!;
+    final codeColor = isDark
+        ? const Color(0xFF7DD3FC)
+        : const Color(0xFF1D4ED8);
     final navNeutralBg = isDark ? const Color(0xFF1E293B) : Colors.grey[200]!;
-    final navAmberBg = isDark ? const Color(0xFF3B2B12) : Colors.amber[100]!;
-    final navAmberFg = isDark ? const Color(0xFFFCD34D) : Colors.amber[900]!;
-    final noteBg = isDark ? const Color(0xFF2A1215) : Colors.red[50]!;
-    final noteBorder = isDark ? const Color(0xFF7F1D1D) : Colors.red[100]!;
-    final noteText = isDark ? const Color(0xFFFCA5A5) : Colors.red[900]!;
+    final navAmberBg = isDark
+        ? const Color(0xFF452C08)
+        : const Color(0xFFFEF3C7);
+    final navAmberFg = isDark
+        ? const Color(0xFFFDE68A)
+        : const Color(0xFFB45309);
+    final noteBg = isDark ? const Color(0xFF3B0D14) : const Color(0xFFFFE4E6);
+    final noteBorder = isDark
+        ? const Color(0xFFFB7185)
+        : const Color(0xFFFDA4AF);
+    final noteText = isDark ? const Color(0xFFFECDD3) : const Color(0xFF9F1239);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1703,8 +1823,8 @@ class _KeresoPanelState extends State<KeresoPanel> {
           elevation: 0,
           color: cardBg,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: cardBorder),
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: cardBorder, width: 1.5),
           ),
           child: Padding(
             padding: const EdgeInsets.all(20.0),
@@ -1956,8 +2076,8 @@ class _KeresoPanelState extends State<KeresoPanel> {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: _vanLeagazasKep
                                 ? (isDark
-                                      ? const Color(0xFF172554)
-                                      : Colors.blue[50]!)
+                                      ? const Color(0xFF0C4A6E)
+                                      : const Color(0xFFDBEAFE))
                                 : navNeutralBg,
                             elevation: 0,
                             padding: const EdgeInsets.symmetric(
@@ -1977,7 +2097,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: noteBg,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(10),
                       border: Border.all(color: noteBorder),
                     ),
                     child: Text(
@@ -2018,17 +2138,25 @@ class _KeresoPanelState extends State<KeresoPanel> {
         .where((e) => e.elosztoNev.trim().toUpperCase() == tisztaEloszto)
         .toList();
 
-    final headerBg = isDark ? const Color(0xFF292011) : Colors.amber[50]!;
-    final headerBorder = isDark ? const Color(0xFFB45309) : Colors.amber[300]!;
-    final accentText = isDark ? const Color(0xFFFCD34D) : Colors.amber[900]!;
+    final headerBg = isDark ? const Color(0xFF281D0A) : const Color(0xFFFEF3C7);
+    final headerBorder = isDark
+        ? const Color(0xFFF59E0B)
+        : const Color(0xFFD97706);
+    final accentText = isDark
+        ? const Color(0xFFFDE68A)
+        : const Color(0xFFB45309);
     final bodyText = isDark ? const Color(0xFFE2E8F0) : Colors.black87;
     final mutedText = isDark ? const Color(0xFF94A3B8) : Colors.grey[800]!;
     final listBg = isDark ? const Color(0xFF111827) : Colors.white;
-    final listBorder = isDark ? const Color(0xFF334155) : Colors.grey[300]!;
-    final badgeBg = isDark ? const Color(0xFF3B2B12) : Colors.amber[100]!;
-    final codeBg = isDark ? const Color(0xFF172554) : Colors.blue[50]!;
-    final codeBorder = isDark ? const Color(0xFF3B82F6) : Colors.blue[200]!;
-    final codeText = isDark ? const Color(0xFF93C5FD) : Colors.blue[900]!;
+    final listBorder = isDark
+        ? const Color(0xFF334155)
+        : const Color(0xFFBFDBFE);
+    final badgeBg = isDark ? const Color(0xFF452C08) : const Color(0xFFFEF3C7);
+    final codeBg = isDark ? const Color(0xFF0C4A6E) : const Color(0xFFDBEAFE);
+    final codeBorder = isDark
+        ? const Color(0xFF38BDF8)
+        : const Color(0xFF60A5FA);
+    final codeText = isDark ? const Color(0xFF7DD3FC) : const Color(0xFF1D4ED8);
     final backBtnBg = isDark ? const Color(0xFF1E293B) : Colors.grey[200]!;
 
     return Column(
@@ -2052,8 +2180,8 @@ class _KeresoPanelState extends State<KeresoPanel> {
           elevation: 0,
           color: headerBg,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: headerBorder),
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: headerBorder, width: 1.5),
           ),
           child: Padding(
             padding: const EdgeInsets.all(20.0),
@@ -2165,7 +2293,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
           child: Container(
             decoration: BoxDecoration(
               color: listBg,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: listBorder),
             ),
             child: ListView.separated(
@@ -2195,7 +2323,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                               ),
                               decoration: BoxDecoration(
                                 color: badgeBg,
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 elem.leagazasJel.isNotEmpty
@@ -2215,7 +2343,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                               ),
                               decoration: BoxDecoration(
                                 color: codeBg,
-                                borderRadius: BorderRadius.circular(6),
+                                borderRadius: BorderRadius.circular(8),
                                 border: Border.all(color: codeBorder),
                               ),
                               child: Row(
