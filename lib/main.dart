@@ -6,7 +6,7 @@ import 'package:universal_html/html.dart' as html;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-const String kAppVersion = 'v3.0';
+const String kAppVersion = 'v3.01';
 const String kVersionStorageKey = 'eromu_app_version';
 const String kThemeModeStorageKey = 'eromu_tema_mod';
 
@@ -106,8 +106,9 @@ class EromuKeresoApp extends StatefulWidget {
 }
 
 class _EromuKeresoAppState extends State<EromuKeresoApp> {
-  static const double _lat = 46.19;
-  static const double _lon = 18.21;
+  // Pécs / Komló térsége
+  static const double _lat = 46.07;
+  static const double _lon = 18.23;
 
   TemaMod _temaMod = TemaMod.auto;
   bool _sotetAktiv = false;
@@ -188,25 +189,46 @@ class _EromuKeresoAppState extends State<EromuKeresoApp> {
     }
   }
 
+  // NOAA-alapú napkelte/napnyugta (helyi órában, percre pontos közelítés)
   ({double sunrise, double sunset}) _szamolNapkelteNapnyugta(DateTime now) {
     final local = now.toLocal();
     final startOfYear = DateTime(local.year, 1, 1);
     final dayOfYear = local.difference(startOfYear).inDays + 1;
 
+    final gamma = 2 * math.pi / 365.0 * (dayOfYear - 1);
+    final eqTime =
+        229.18 *
+        (0.000075 +
+            0.001868 * math.cos(gamma) -
+            0.032077 * math.sin(gamma) -
+            0.014615 * math.cos(2 * gamma) -
+            0.040849 * math.sin(2 * gamma));
+
     final decl =
-        23.44 * math.cos(math.pi / 180 * (360 / 365) * (dayOfYear + 10));
-    final latRad = _lat * math.pi / 180;
-    final declRad = decl * math.pi / 180;
+        0.006918 -
+        0.399912 * math.cos(gamma) +
+        0.070257 * math.sin(gamma) -
+        0.006758 * math.cos(2 * gamma) +
+        0.000907 * math.sin(2 * gamma) -
+        0.002697 * math.cos(3 * gamma) +
+        0.00148 * math.sin(3 * gamma);
 
-    final cosH = (-math.tan(latRad) * math.tan(declRad)).clamp(-1.0, 1.0);
-    final halfDayHours = (math.acos(cosH) * 180 / math.pi) / 15.0;
+    final latRad = _lat * math.pi / 180.0;
+    final zenithRad = 90.833 * math.pi / 180.0;
 
-    final offsetHours = local.timeZoneOffset.inMinutes / 60.0;
-    final solarNoon = 12.0 + (offsetHours - _lon / 15.0);
+    final cosHa =
+        (math.cos(zenithRad) / (math.cos(latRad) * math.cos(decl)) -
+                math.tan(latRad) * math.tan(decl))
+            .clamp(-1.0, 1.0);
+    final haDeg = math.acos(cosHa) * 180.0 / math.pi;
+
+    final offsetMinutes = local.timeZoneOffset.inMinutes.toDouble();
+    final sunriseUtcMin = 720.0 - 4.0 * (_lon + haDeg) - eqTime;
+    final sunsetUtcMin = 720.0 - 4.0 * (_lon - haDeg) - eqTime;
 
     return (
-      sunrise: solarNoon - halfDayHours,
-      sunset: solarNoon + halfDayHours,
+      sunrise: (sunriseUtcMin + offsetMinutes) / 60.0,
+      sunset: (sunsetUtcMin + offsetMinutes) / 60.0,
     );
   }
 
@@ -1403,8 +1425,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                     TextField(
                       controller: _berendezesKeresoCtrl,
                       decoration: InputDecoration(
-                        hintText:
-                            'Gépeld be az AK kódot vagy a berendezés nevét...',
+                        hintText: 'AK kód vagy a berendezés neve...',
                         filled: true,
                         fillColor: fieldFill,
                         border: OutlineInputBorder(
@@ -1514,7 +1535,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                     TextField(
                       controller: _elosztoKeresoCtrl,
                       decoration: InputDecoration(
-                        hintText: 'Gépeld be az elosztó nevét (pl. 3BA)...',
+                        hintText: 'Az elosztó neve (pl. 3BA)...',
                         filled: true,
                         fillColor: fieldFill,
                         border: OutlineInputBorder(
