@@ -6,9 +6,10 @@ import 'package:universal_html/html.dart' as html;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-const String kAppVersion = 'v3.1';
+const String kAppVersion = 'v4.0';
 const String kVersionStorageKey = 'eromu_app_version';
 const String kThemeModeStorageKey = 'eromu_tema_mod';
+const String kHistoryStorageKey = 'eromu_keresesi_elozmenyek';
 
 void main() {
   runApp(const EromuKeresoApp());
@@ -396,6 +397,30 @@ class BerendezesAdat {
   }
 }
 
+class _ElozmenyElem {
+  final String tipus; // 'berendezes' | 'eloszto'
+  final String azonosito; // kod vagy elosztoNev
+  final String cim;
+
+  const _ElozmenyElem({
+    required this.tipus,
+    required this.azonosito,
+    required this.cim,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'tipus': tipus,
+    'azonosito': azonosito,
+    'cim': cim,
+  };
+
+  factory _ElozmenyElem.fromJson(Map<String, dynamic> json) => _ElozmenyElem(
+    tipus: (json['tipus'] ?? 'berendezes').toString(),
+    azonosito: (json['azonosito'] ?? '').toString(),
+    cim: (json['cim'] ?? '').toString(),
+  );
+}
+
 enum NezetTipus { kereso, berendezesAdatlap, elosztoAdatlap }
 
 enum KeresoFul { berendezes, eloszto }
@@ -425,6 +450,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
   List<BerendezesAdat> _mindenAdat = [];
   List<BerendezesAdat> _szurtBerendezesLista = [];
   List<String> _szurtElosztoLista = [];
+  List<_ElozmenyElem> _elozmenyek = [];
 
   BerendezesAdat? _kivalasztottBerendezes;
   String? _kivalasztottElosztoNev;
@@ -461,6 +487,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
   @override
   void initState() {
     super.initState();
+    _betoltElozmenyeket();
     _ellenorizVerzioValtast();
     _adatbazisBetoltese();
     _berendezesKeresoCtrl.addListener(_berendezesSzuresVegrehajtasa);
@@ -472,6 +499,69 @@ class _KeresoPanelState extends State<KeresoPanel> {
     _berendezesKeresoCtrl.dispose();
     _elosztoKeresoCtrl.dispose();
     super.dispose();
+  }
+
+  void _betoltElozmenyeket() {
+    try {
+      final raw = html.window.localStorage[kHistoryStorageKey];
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        _elozmenyek = decoded
+            .whereType()
+            .map((e) => _ElozmenyElem.fromJson(Map<String, dynamic>.from(e)))
+            .where((e) => e.azonosito.trim().isNotEmpty)
+            .take(8)
+            .toList();
+      }
+    } catch (_) {}
+  }
+
+  void _mentElozmenyeket() {
+    try {
+      html.window.localStorage[kHistoryStorageKey] = jsonEncode(
+        _elozmenyek.map((e) => e.toJson()).toList(),
+      );
+    } catch (_) {}
+  }
+
+  void _hozzaadElozmenyhez(_ElozmenyElem elem) {
+    final ujLista = [
+      elem,
+      ..._elozmenyek.where(
+        (e) => !(e.tipus == elem.tipus && e.azonosito == elem.azonosito),
+      ),
+    ].take(8).toList();
+    setState(() => _elozmenyek = ujLista);
+    _mentElozmenyeket();
+  }
+
+  void _torolElozmenyeket() {
+    setState(() => _elozmenyek = []);
+    try {
+      html.window.localStorage.remove(kHistoryStorageKey);
+    } catch (_) {}
+  }
+
+  void _megnyitElozmenyElemet(_ElozmenyElem elem) {
+    if (elem.tipus == 'eloszto') {
+      _elosztoKivalasztasa(elem.azonosito);
+      return;
+    }
+
+    BerendezesAdat? talalat;
+    for (final item in _mindenAdat) {
+      if (item.kod.trim() == elem.azonosito.trim()) {
+        talalat = item;
+        break;
+      }
+    }
+    if (talalat != null) {
+      _berendezesKivalasztasa(talalat);
+    } else {
+      _valtsKeresoFulat(KeresoFul.berendezes);
+      _berendezesKeresoCtrl.text = elem.azonosito;
+    }
   }
 
   void _valtsKeresoFulat(KeresoFul ful) {
@@ -690,6 +780,16 @@ class _KeresoPanelState extends State<KeresoPanel> {
     BerendezesAdat berendezes, {
     String? honnanEloszto,
   }) {
+    _hozzaadElozmenyhez(
+      _ElozmenyElem(
+        tipus: 'berendezes',
+        azonosito: berendezes.kod.trim(),
+        cim: berendezes.megnevezes.trim().isNotEmpty
+            ? berendezes.megnevezes.trim()
+            : berendezes.kod.trim(),
+      ),
+    );
+
     setState(() {
       _kivalasztottBerendezes = berendezes;
       _visszaElosztoNev = honnanEloszto;
@@ -710,6 +810,14 @@ class _KeresoPanelState extends State<KeresoPanel> {
   }
 
   void _elosztoKivalasztasa(String elosztoNev) {
+    _hozzaadElozmenyhez(
+      _ElozmenyElem(
+        tipus: 'eloszto',
+        azonosito: elosztoNev.trim(),
+        cim: 'Elosztó: ${elosztoNev.trim()}',
+      ),
+    );
+
     setState(() {
       _kivalasztottElosztoNev = elosztoNev;
       _aktualisNezet = NezetTipus.elosztoAdatlap;
@@ -1155,7 +1263,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
               style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w800,
-                fontSize: 18,
+                fontSize: 17.5,
                 letterSpacing: 0.2,
               ),
               overflow: TextOverflow.ellipsis,
@@ -1389,9 +1497,120 @@ class _KeresoPanelState extends State<KeresoPanel> {
     );
   }
 
+  Widget _buildElozmenyekKartya(bool isDark) {
+    final cardBg = isDark ? const Color(0xFF111827) : Colors.white;
+    final cardBorder = isDark
+        ? const Color(0xFF334155)
+        : const Color(0xFFBFDBFE);
+    final titleColor = isDark
+        ? const Color(0xFFE2E8F0)
+        : const Color(0xFF1E3A8A);
+    final mutedColor = isDark
+        ? const Color(0xFF94A3B8)
+        : const Color(0xFF475569);
+
+    return Card(
+      elevation: 0,
+      color: cardBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: cardBorder, width: 1.2),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.history, size: 18, color: titleColor),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Keresési előzmények',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                      color: titleColor,
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: _torolElozmenyeket,
+                  icon: Icon(Icons.delete_outline, size: 16, color: mutedColor),
+                  label: Text(
+                    'Törlés',
+                    style: TextStyle(fontSize: 12, color: mutedColor),
+                  ),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _elozmenyek.map((elem) {
+                final isEloszto = elem.tipus == 'eloszto';
+                final chipBg = isEloszto
+                    ? (isDark
+                          ? const Color(0xFF281D0A)
+                          : const Color(0xFFFEF3C7))
+                    : (isDark
+                          ? const Color(0xFF0E1D38)
+                          : const Color(0xFFEFF6FF));
+                final chipBorder = isEloszto
+                    ? (isDark
+                          ? const Color(0xFFF59E0B)
+                          : const Color(0xFFD97706))
+                    : (isDark
+                          ? const Color(0xFF38BDF8)
+                          : const Color(0xFF2563EB));
+                final chipFg = isEloszto
+                    ? (isDark
+                          ? const Color(0xFFFDE68A)
+                          : const Color(0xFF78350F))
+                    : (isDark
+                          ? const Color(0xFF7DD3FC)
+                          : const Color(0xFF1D4ED8));
+
+                return ActionChip(
+                  backgroundColor: chipBg,
+                  side: BorderSide(color: chipBorder, width: 1),
+                  avatar: Icon(
+                    isEloszto ? Icons.bolt : Icons.precision_manufacturing,
+                    size: 16,
+                    color: chipFg,
+                  ),
+                  label: Text(
+                    elem.azonosito,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12.5,
+                      color: chipFg,
+                    ),
+                  ),
+                  tooltip: elem.cim,
+                  onPressed: () => _megnyitElozmenyElemet(elem),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildKeresoView() {
     final isDark = widget.sotetAktiv;
     final isBerendezes = _aktivFul == KeresoFul.berendezes;
+    final aktivSzoveg = isBerendezes
+        ? _berendezesKeresoCtrl.text.trim()
+        : _elosztoKeresoCtrl.text.trim();
+    final mutasdElozmenyeket = aktivSzoveg.isEmpty && _elozmenyek.isNotEmpty;
 
     final elosztoCardBg = isDark
         ? const Color(0xFF281D0A)
@@ -1712,6 +1931,16 @@ class _KeresoPanelState extends State<KeresoPanel> {
                       ],
                     ),
             ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            child: mutasdElozmenyeket
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: _buildElozmenyekKartya(isDark),
+                  )
+                : const SizedBox.shrink(),
           ),
         ],
       ),
