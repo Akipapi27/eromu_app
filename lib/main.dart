@@ -6,7 +6,7 @@ import 'package:universal_html/html.dart' as html;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-const String kAppVersion = 'v4.0';
+const String kAppVersion = 'v4.1';
 const String kVersionStorageKey = 'eromu_app_version';
 const String kThemeModeStorageKey = 'eromu_tema_mod';
 const String kHistoryStorageKey = 'eromu_keresesi_elozmenyek';
@@ -376,6 +376,8 @@ class BerendezesAdat {
     required this.verzio,
   });
 
+  bool get megszunt => feljegyzes.trim().toLowerCase().contains('megszűnt');
+
   factory BerendezesAdat.fromJson(Map json) {
     dynamic v = json['verzio'];
     int intVerzio = 0;
@@ -743,7 +745,8 @@ class _KeresoPanelState extends State<KeresoPanel> {
             item.megnevezes.toLowerCase().contains(szo) ||
             item.elosztoNev.toLowerCase().contains(szo) ||
             item.leagazasJel.toLowerCase().contains(szo) ||
-            item.helyszin.toLowerCase().contains(szo);
+            item.helyszin.toLowerCase().contains(szo) ||
+            item.feljegyzes.toLowerCase().contains(szo);
       }).toList();
     });
   }
@@ -1204,6 +1207,30 @@ class _KeresoPanelState extends State<KeresoPanel> {
         content: Text('Nincs még kép feltöltve'),
         duration: Duration(seconds: 2),
         backgroundColor: Color(0xFFF97316),
+      ),
+    );
+  }
+
+  Widget _buildMegszuntJelveny(bool isDark) {
+    final bg = isDark ? const Color(0xFF4C0519) : const Color(0xFFFFE4E6);
+    final border = isDark ? const Color(0xFFFB7185) : const Color(0xFFF43F5E);
+    final fg = isDark ? const Color(0xFFFECDD3) : const Color(0xFF9F1239);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: border, width: 0.9),
+      ),
+      child: Text(
+        'Megszűnt',
+        style: TextStyle(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
+          color: fg,
+          letterSpacing: 0.2,
+        ),
       ),
     );
   }
@@ -1789,6 +1816,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                                   const Divider(height: 1),
                               itemBuilder: (context, index) {
                                 final item = _szurtBerendezesLista[index];
+                                final isMegszunt = item.megszunt;
                                 return ListTile(
                                   leading: Container(
                                     padding: const EdgeInsets.symmetric(
@@ -1813,12 +1841,30 @@ class _KeresoPanelState extends State<KeresoPanel> {
                                       ),
                                     ),
                                   ),
-                                  title: Text(
-                                    item.megnevezes,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 14,
-                                    ),
+                                  title: Wrap(
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: [
+                                      Text(
+                                        item.megnevezes,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 14,
+                                          decoration: isMegszunt
+                                              ? TextDecoration.lineThrough
+                                              : null,
+                                          color: isMegszunt
+                                              ? (isDark
+                                                    ? Colors.white60
+                                                    : Colors.black54)
+                                              : null,
+                                        ),
+                                      ),
+                                      if (isMegszunt)
+                                        _buildMegszuntJelveny(isDark),
+                                    ],
                                   ),
                                   subtitle: Text('Elosztó: ${item.elosztoNev}'),
                                   trailing: const Icon(
@@ -2531,6 +2577,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
                   Divider(height: 1, color: listBorder),
               itemBuilder: (context, index) {
                 final elem = leagazasok[index];
+                final isMegszunt = elem.megszunt;
                 return InkWell(
                   onTap: () =>
                       _berendezesKivalasztasa(elem, honnanEloszto: elosztoNev),
@@ -2545,25 +2592,32 @@ class _KeresoPanelState extends State<KeresoPanel> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: badgeBg,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                elem.leagazasJel.isNotEmpty
-                                    ? elem.leagazasJel
-                                    : '-',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
-                                  color: accentText,
+                            Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 6,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: badgeBg,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    elem.leagazasJel.isNotEmpty
+                                        ? elem.leagazasJel
+                                        : '-',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: accentText,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                if (isMegszunt) _buildMegszuntJelveny(isDark),
+                              ],
                             ),
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -2602,7 +2656,10 @@ class _KeresoPanelState extends State<KeresoPanel> {
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 15,
-                            color: bodyText,
+                            decoration: isMegszunt
+                                ? TextDecoration.lineThrough
+                                : null,
+                            color: isMegszunt ? mutedText : bodyText,
                           ),
                         ),
                         const SizedBox(height: 6),
