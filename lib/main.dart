@@ -6,7 +6,7 @@ import 'package:universal_html/html.dart' as html;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-const String kAppVersion = 'v4.1';
+const String kAppVersion = 'v4.11';
 const String kVersionStorageKey = 'eromu_app_version';
 const String kThemeModeStorageKey = 'eromu_tema_mod';
 const String kHistoryStorageKey = 'eromu_keresesi_elozmenyek';
@@ -513,7 +513,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
             .whereType()
             .map((e) => _ElozmenyElem.fromJson(Map<String, dynamic>.from(e)))
             .where((e) => e.azonosito.trim().isNotEmpty)
-            .take(8)
+            .take(12)
             .toList();
       }
     } catch (_) {}
@@ -522,7 +522,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
   void _mentElozmenyeket() {
     try {
       html.window.localStorage[kHistoryStorageKey] = jsonEncode(
-        _elozmenyek.map((e) => e.toJson()).toList(),
+        _elozmenyek.take(12).map((e) => e.toJson()).toList(),
       );
     } catch (_) {}
   }
@@ -533,7 +533,7 @@ class _KeresoPanelState extends State<KeresoPanel> {
       ..._elozmenyek.where(
         (e) => !(e.tipus == elem.tipus && e.azonosito == elem.azonosito),
       ),
-    ].take(8).toList();
+    ].take(12).toList();
     setState(() => _elozmenyek = ujLista);
     _mentElozmenyeket();
   }
